@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#171816" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="ClickDrop" />
+  <title>ClickDrop — 音源にクリックを自動追加</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icons/icon-180.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <a class="brand" href="#" aria-label="ClickDrop ホーム"><span class="brand-mark">●</span> ClickDrop</a>
+    </header>
+
+    <section id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="音源ファイルを選択">
+      <input id="fileInput" type="file" accept="audio/*" hidden />
+      <div class="vinyl" aria-hidden="true"><span></span></div>
+      <h1>音源をここにドロップ</h1>
+      <p>MP3・WAV・M4A など</p>
+      <button id="chooseButton" class="secondary">ファイルを選ぶ</button>
+    </section>
+
+    <section id="loading" class="loading hidden" aria-live="polite">
+      <div class="loader"></div>
+      <h2>曲全体を精密スキャンしています…</h2>
+      <p>キック・アタック・複数区間の周期を照合しています。少しお待ちください</p>
+    </section>
+
+    <section id="studio" class="studio hidden">
+      <div class="track-head">
+        <div>
+          <span class="eyebrow">読み込み済み</span>
+          <h2 id="fileName">track.wav</h2>
+        </div>
+        <div class="track-actions"><button id="rescanButton" class="text-button">BPMを再スキャン</button><button id="replaceButton" class="text-button">音源を変更</button><button id="deleteButton" class="text-button danger">音源を削除</button></div>
+      </div>
+
+      <div class="timing-adjust">
+        <label><strong>クリックの頭位置</strong><span>波形の縦線を見ながら調整</span><output id="offsetValue">0 ms</output></label>
+        <input id="offset" type="range" min="-2000" max="2000" value="0" />
+        <div class="timing-buttons"><button id="nudgeBack">← 8分音符戻す</button><button id="nudgeForward">8分音符進める →</button></div>
+        <p class="timing-help">クリック音が曲とずれて聞こえるときは、この2つのボタンで前後に動かして合わせてください。</p>
+      </div>
+      <div class="wave-tools">
+        <span>WAVEFORM</span>
+        <label>横方向の拡大 <input id="waveZoom" type="range" min="1" max="24" step="0.5" value="1"><output id="zoomValue">1.0×</output></label>
+      </div>
+      <div id="waveScroll" class="wave-card">
+        <div id="waveInner" class="wave-inner">
+          <canvas id="waveform" height="190"></canvas>
+          <div id="playhead" class="playhead"></div>
+        </div>
+      </div>
+      <div class="seek-row">
+        <input id="seekBar" type="range" min="0" max="1000" value="0" aria-label="再生位置">
+      </div>
+      <div class="time-row"><span id="currentTime">0:00.0</span><span id="duration">0:00.0</span></div>
+
+      <div class="transport">
+        <button id="playButton" class="play" aria-label="再生"><span id="playIcon">▶</span></button>
+        <div class="bpm-readout"><strong id="bpmBig">120</strong><span>BPM</span></div>
+        <div id="beatDots" class="beat-dots" aria-label="現在の拍"><i></i><i></i><i></i><i></i></div>
+      </div>
+
+      <div class="controls">
+        <label>BPM <span>自動解析後も調整できます</span>
+          <div class="stepper"><button data-step="-1">−</button><input id="bpmInput" type="number" min="40" max="240" step="0.1" value="120" /><button data-step="1">＋</button></div>
+        </label>
+        <label>クリック速度 <span>音源の速度は変わりません</span>
+          <select id="tempoMultiplier"><option value="0.5">0.5倍（半テンポ）</option><option value="1" selected>1倍（通常）</option><option value="2">2倍（倍テンポ）</option></select>
+        </label>
+        <label class="mode-control">クリックの範囲
+          <select id="clickMode"><option value="full" selected>曲全体にクリック</option><option value="countOnly">頭のカウントのみ</option></select>
+        </label>
+        <label>音源とクリックの音量バランス <output id="mixValue">音源 50%・クリック 50%</output>
+          <input id="mixBalance" type="range" min="0" max="100" value="50" />
+        </label>
+        <label class="offbeat-control">裏拍
+          <div><input id="offbeatEnabled" type="checkbox"><b>裏拍を鳴らす</b></div>
+          <output id="offbeatVolumeValue">50%</output><input id="offbeatVolume" type="range" min="0" max="100" value="50" disabled>
+        </label>
+        <label>クリックの音色 <span>すべての拍で同じ音色</span>
+          <select id="clickTone"><option value="cowbell" selected>カウベル</option><option value="metronome">メトロノーム</option><option value="block">ブロック</option></select>
+        </label>
+      </div>
+      <details class="advanced-settings">
+        <summary>詳細設定</summary>
+        <div class="advanced-grid">
+          <label>BPM測定位置 <span id="scanStatus">キック区間を自動選択</span>
+            <div class="scan-control"><select id="scanLength"><option value="10">10秒間</option><option value="20" selected>20秒間</option><option value="30">30秒間</option></select><button id="scanHereButton">現在位置から測定</button></div>
+          </label>
+          <label>冒頭の無音カット <output id="trimValue">自動検出中</output>
+            <input id="trimStart" type="range" min="0" max="10" step="0.01" value="0">
+          </label>
+          <label class="tempo-follow">テンポ変化 <span id="tempoStatus">曲中の変化を自動追従</span>
+            <input id="followTempo" type="checkbox"><b>自動追従する</b>
+          </label>
+          <label>曲の1拍目 <span>シンコペーション補正</span>
+            <button id="setDownbeat" class="downbeat-button">現在の再生位置を1拍目にする</button>
+          </label>
+          <label class="tempo-follow">ローカット <span>音源の100Hz以下をカット</span>
+            <input id="lowCutEnabled" type="checkbox"><b>ローカットを有効にする</b>
+          </label>
+        </div>
+      </details>
+      <div class="count-in-note"><strong id="countTitle">カウント</strong><label class="silence-control">無音時間 <b>0秒</b><input id="silenceDuration" type="range" min="0" max="10" step="0.5" value="3"><b>10秒</b><output id="silenceValue">3.0秒</output></label><label>カウント形式 <select id="countPreset"><option value="standard" selected>2分×2 → 4分×4（2小節）</option><option value="quarterFour">4分×4（1小節）</option><option value="sixEight">6/8拍子（2小節）</option></select></label><span id="countDescription">2分音符2回の後、4分音符4回</span></div>
+
+      <div class="actions">
+        <select id="outputFormat" aria-label="出力形式"><option value="wav">WAV（高音質）</option><option value="mp3">MP3（軽量）</option></select>
+        <button id="downloadButton" class="primary">クリック入り音源を書き出す</button>
+        <p>元の音源は外部へ送信されません</p>
+      </div>
+    </section>
+  </main>
+  <footer>CLICKDROP / BUILT FOR REHEARSAL &amp; SHOOTING</footer>
+  <script src="node_modules/lamejs/lame.min.js"></script>
+  <script src="app.js"></script>
+  <script>if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js');</script>
+</body>
+</html>
